@@ -570,3 +570,50 @@ test("AI settings API saves from this website only and returns no secrets", asyn
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+import { listModels, detectLocal, openCodeBase } from "../ai-discovery.mjs";
+import { serviceFor } from "../public/ai-dialog.js";
+
+const modelList = (body) => async () => new Response(JSON.stringify(body));
+
+test("model lookup hides OpenCode free and non-chat models and finds local AI", async () => {
+  const models = await listModels({ provider: "compatible", baseUrl: openCodeBase, apiKey: "k" }, {
+    fetchImpl: async (url) => {
+      assert.equal(url, "https://opencode.ai/inference/v1/models");
+      return new Response(JSON.stringify({ data: [{ id: "glm-5.3" }, { id: "beam-free" }, { id: "big-pickle" },
+        { id: "text-embedding-3-small" }, { id: "other-protocol", api: { messages: {} } }] }));
+    },
+  });
+  assert.deepEqual(models, ["glm-5.3"]);
+  assert.deepEqual(await listModels({ provider: "compatible", baseUrl: "https://x.example/v1" }, { fetchImpl: modelList({ data: [{ id: "models/g" }] }) }), ["g"]);
+  const found = await detectLocal({ fetchImpl: async (url) => {
+    if (!url.includes(":11434")) throw new TypeError("refused");
+    return new Response(JSON.stringify({ models: [{ name: "qwen:7b" }] }));
+  } });
+  assert.deepEqual(found.map((item) => [item.name, item.models]), [["Ollama", ["qwen:7b"]]]);
+  await assert.rejects(listModels({ provider: "ollama", baseUrl: "http://x" }, { fetchImpl: async () => new Response("no", { status: 401 }) }), /rejected/);
+  assert.equal(serviceFor({ provider: "compatible", baseUrl: openCodeBase }), "opencode");
+  assert.equal(serviceFor({ provider: "ollama", baseUrl: "http://x" }), "local");
+});
+
+test("model lookup and local detection require the parent PIN", async (t) => {
+  const directory = await quizDirectory(t);
+  const aiSettings = createAISettings({ file: join(directory, "ai-settings.json"), env: {} });
+  aiSettings.save(parentInput);
+  let calls = 0;
+  const server = createServer({ aiSettings, discovery: { listModels: async () => { calls++; return ["m"]; }, detectLocal: async () => { calls++; return []; } } });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, body) => fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", Origin: base }, body: JSON.stringify(body) });
+  try {
+    for (const path of ["/api/ai-settings/models", "/api/ai-settings/detect"]) {
+      assert.equal((await post(path, { ...parentInput, pin: "000000" })).status, 403);
+    }
+    assert.equal(calls, 0);
+    assert.deepEqual(await (await post("/api/ai-settings/models", parentInput)).json(), { models: ["m"] });
+    assert.equal((await post("/api/ai-settings/detect", parentInput)).status, 200);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

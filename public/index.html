@@ -74,23 +74,21 @@
       <h2 id="ai-dialog-title">Connect your AI</h2>
       <p class="access-note">For parents. This AI creates the daily reading questions and checks your child's answers.</p>
       <p id="ai-current" class="ai-current"></p>
-      <label class="ai-field">AI service
-        <select id="ai-provider">
-          <option value="openai">OpenAI</option>
-          <option value="compatible">Other OpenAI-compatible API</option>
-          <option value="ollama">Ollama (runs on your own computer)</option>
-        </select></label>
-      <label class="ai-field" id="ai-url-field">API address <input id="ai-url" type="url" autocomplete="off" spellcheck="false"></label>
-      <label class="ai-field">Model name <input id="ai-model" required maxlength="200" autocomplete="off" spellcheck="false"></label>
-      <label class="ai-field" id="ai-key-field">API key <input id="ai-key" type="password" maxlength="500" autocomplete="off" spellcheck="false"></label>
+      <label class="ai-field">What do you want to use?
+        <select id="ai-service"></select></label>
+      <p class="ai-help"><span id="ai-help-text"></span> <a id="ai-help-link" target="_blank" rel="noopener noreferrer">Get a key ↗</a></p>
       <label class="ai-field"><span id="ai-pin-label">Parent PIN</span> <input id="ai-pin" type="password" required minlength="6" maxlength="64" autocomplete="off"></label>
+      <label class="ai-field" id="ai-url-field">API address <input id="ai-url" type="url" autocomplete="off" spellcheck="false"></label>
+      <label class="ai-field" id="ai-key-field"><span id="ai-key-label">Paste your API key</span> <input id="ai-key" type="password" maxlength="500" autocomplete="off" spellcheck="false"></label>
+      <button type="button" id="ai-find" class="ai-find"></button>
+      <label class="ai-field" id="ai-model-list-field" hidden>Choose a model <select id="ai-model-list"></select></label>
+      <label class="ai-field">Model name <input id="ai-model" required maxlength="200" autocomplete="off" spellcheck="false" placeholder="Filled in when you choose a model"></label>
       <p class="access-note">The key is stored on the family server and is never shown again. This site uses plain http, so enter the key only on a home network you trust. Article text and your child's short answers are sent to the service you choose, which may charge you. If you forget the PIN, delete ai-settings.json in the server's data folder.</p>
       <p id="ai-message" role="status" hidden></p>
       <div class="dialog-actions">
         <button type="button" id="ai-remove" class="danger">Disconnect</button>
         <button type="button" id="ai-close">Close</button>
-        <button type="button" id="ai-test">Test connection</button>
-        <button type="submit" class="ai-save">Save</button>
+        <button type="submit" class="ai-save">Test and save</button>
       </div>
     </form>
   </dialog>

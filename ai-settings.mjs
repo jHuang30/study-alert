@@ -99,6 +99,16 @@ export function createAISettings({ file, env = process.env, now = Date.now } = {
       };
     },
     prepare: (input) => prepare(input).config,
+    authorize: (pin) => checkPin(load(), pin),
+    // Like prepare, for looking up models before one has been chosen.
+    connection(input) {
+      const saved = load();
+      checkPin(saved, input.pin);
+      const config = normalizeConfig({ ...input, model: "unselected" });
+      const current = saved?.config;
+      if (!config.apiKey && current && current.provider === config.provider && current.baseUrl === config.baseUrl) config.apiKey = current.apiKey;
+      return config;
+    },
     save(input) {
       const { saved, config } = prepare(input);
       const salt = saved?.pinSalt ?? randomBytes(16).toString("hex");

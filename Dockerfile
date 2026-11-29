@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY --chown=node:node package.json server.mjs quiz.mjs store.mjs ai-settings.mjs ./
+COPY --chown=node:node package.json server.mjs quiz.mjs store.mjs ai-settings.mjs ai-discovery.mjs ./
 COPY --chown=node:node public ./public
 RUN mkdir -p /app/.little-daily && chown node:node /app/.little-daily
 USER node

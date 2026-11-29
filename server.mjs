@@ -5,6 +5,7 @@ import { readingLevel } from "./public/model.js";
 import { createQuizService, QuizError } from "./quiz.mjs";
 import { createStore, StoreError } from "./store.mjs";
 import { createAISettings, SettingsError } from "./ai-settings.mjs";
+import { listModels, detectLocal } from "./ai-discovery.mjs";
 
 const sources = {
   4: { name: "TIME for Kids", feed: "https://www.timeforkids.com/g34/feed/", host: "www.timeforkids.com", level: readingLevel("4"), path: "/g34/" },
@@ -104,7 +105,7 @@ async function readJSON(req, limit = 20000) {
   } catch { throw new QuizError(400, "The quiz request is not valid JSON."); }
 }
 
-export function createServer({ quizService, store: injectedStore, aiSettings: injectedSettings } = {}) {
+export function createServer({ quizService, store: injectedStore, aiSettings: injectedSettings, discovery = { listModels, detectLocal } } = {}) {
   const aiSettings = injectedSettings ?? createAISettings({
     file: process.env.AI_SETTINGS_PATH || fileURLToPath(new URL("./.little-daily/ai-settings.json", import.meta.url)),
   });
@@ -170,6 +171,8 @@ export function createServer({ quizService, store: injectedStore, aiSettings: in
           const body = await readJSON(req);
           if (url.pathname === "/api/ai-settings") { aiSettings.save(body); json(200, aiSettings.describe()); }
           else if (url.pathname === "/api/ai-settings/test") { await quizzes.testConnection(aiSettings.prepare(body)); json(200, { ok: true }); }
+          else if (url.pathname === "/api/ai-settings/models") json(200, { models: await discovery.listModels(aiSettings.connection(body)) });
+          else if (url.pathname === "/api/ai-settings/detect") { aiSettings.authorize(body.pin); json(200, { found: await discovery.detectLocal() }); }
           else if (url.pathname === "/api/ai-settings/remove") { aiSettings.remove(body.pin); json(200, aiSettings.describe()); }
           else throw new SettingsError(404, "Unknown settings request.");
         } catch (error) {
