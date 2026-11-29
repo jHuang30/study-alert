@@ -1,6 +1,6 @@
 import { initialQuizState, validPublicQuiz, validAnswers, validResult } from "./quiz-model.js";
 
-export function createQuizPanel({ getContext, save, element }) {
+export function createQuizPanel({ getContext, save, element, openSettings }) {
   const container = document.querySelector("#quiz-content");
   const busy = new Map();
   const errors = new Map();
@@ -48,7 +48,7 @@ export function createQuizPanel({ getContext, save, element }) {
   async function generate(context) {
     const key = keyFor(context);
     if (busy.has(key)) return;
-    busy.set(key, "Creating your questions… Local AI may take 1–4 minutes.");
+    busy.set(key, "Creating your questions… This may take a few minutes.");
     errors.delete(key);
     render();
     try {
@@ -106,17 +106,18 @@ export function createQuizPanel({ getContext, save, element }) {
   }
 
   function renderSetup() {
-    if (status?.provider === "ollama") {
-      container.append(element("p", "access-note", `Local AI: ${status.model}. Questions and answers are processed on this computer using Ollama. No API key is needed.`));
+    if (status?.configured) {
+      const where = status.provider === "ollama" ? "Ollama" : status.provider === "openai" ? "OpenAI" : "your family's AI service";
+      container.append(element("p", "access-note", `AI: ${status.model}. Creating a quiz sends the article, and submitting sends your short answers, to ${where}. Do not include names, contact details or other personal information.`));
       return;
     }
-    const details = element("details", "ai-setup");
-    details.open = status?.configured === false;
-    details.append(element("summary", "", status?.configured ? "AI setup & privacy" : "Parent setup: connect OpenAI"));
-    const paragraph = element("p", "", "A parent must set OPENAI_API_KEY in the server's environment, then restart npm start. Never enter an API key in a task or answer. OPENAI_MODEL is optional (default: gpt-5.4-mini).");
-    details.append(paragraph, element("p", "", "Creating a quiz sends the article text to OpenAI. Submitting sends the article, questions and your short answers. API usage may cost money. Do not include names, contact details or other personal information."));
-    details.append(element("p", "", "OpenAI response storage is disabled (store: false); provider retention policies still apply. Answer keys are saved on this computer in .little-daily. Your answers and feedback are saved on the family server."));
-    container.append(details);
+    if (status) {
+      container.append(element("p", "quiz-description", "A parent needs to connect an AI service before quizzes can be created."));
+      const open = element("button", "quiz-secondary", "Parent: connect your AI");
+      open.type = "button";
+      open.addEventListener("click", openSettings);
+      container.append(open);
+    }
     if (statusError) {
       const warning = element("p", "quiz-error", statusError);
       warning.setAttribute("role", "alert");
@@ -237,13 +238,13 @@ export function createQuizPanel({ getContext, save, element }) {
       const button = element("button", "quiz-primary", working ? "AI is reviewing…" : "Submit for feedback");
       button.type = "submit";
       button.disabled = Boolean(working) || !status?.configured;
-    form.append(element("p", "quiz-description", status?.provider === "ollama" ? "Ollama on this computer grades your answers and explains mistakes. Once graded, this attempt is saved as read-only." : "Submitting sends your short answers to OpenAI for feedback. Once graded, this attempt is saved as read-only."), button);
+    form.append(element("p", "quiz-description", "AI grades your answers and explains mistakes. Once graded, this attempt is saved as read-only."), button);
       form.addEventListener("submit", (event) => { event.preventDefault(); submit(getContext()); });
     }
     container.append(form);
   }
 
   checkSetup();
-  return { render };
+  return { render, checkSetup };
 }
 

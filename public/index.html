@@ -11,7 +11,7 @@
   <div class="page">
     <header class="topbar">
       <a class="brand" href="/"><span class="brand-icon" aria-hidden="true">✓</span> little daily<span class="brand-dot">.</span></a>
-      <span class="local-badge"><span></span> Your family's learning space</span>
+      <span class="local-badge"><span></span> Your family's learning space <button type="button" id="ai-settings-open" class="quiz-secondary">Parent AI settings</button></span>
     </header>
     <main>
       <section class="intro">
@@ -68,6 +68,31 @@
   </div>
   <dialog id="delete-dialog">
     <form method="dialog"><h2>Remove this goal?</h2><p id="delete-label"></p><label id="delete-future-label" class="repeat"><input type="checkbox" id="delete-future"> Stop repeating this goal on future days, too</label><div class="dialog-actions"><button value="cancel">Cancel</button><button value="remove" class="danger">Remove</button></div></form>
+  </dialog>
+  <dialog id="ai-dialog" aria-labelledby="ai-dialog-title">
+    <form id="ai-form">
+      <h2 id="ai-dialog-title">Connect your AI</h2>
+      <p class="access-note">For parents. This AI creates the daily reading questions and checks your child's answers.</p>
+      <p id="ai-current" class="ai-current"></p>
+      <label class="ai-field">AI service
+        <select id="ai-provider">
+          <option value="openai">OpenAI</option>
+          <option value="compatible">Other OpenAI-compatible API</option>
+          <option value="ollama">Ollama (runs on your own computer)</option>
+        </select></label>
+      <label class="ai-field" id="ai-url-field">API address <input id="ai-url" type="url" autocomplete="off" spellcheck="false"></label>
+      <label class="ai-field">Model name <input id="ai-model" required maxlength="200" autocomplete="off" spellcheck="false"></label>
+      <label class="ai-field" id="ai-key-field">API key <input id="ai-key" type="password" maxlength="500" autocomplete="off" spellcheck="false"></label>
+      <label class="ai-field"><span id="ai-pin-label">Parent PIN</span> <input id="ai-pin" type="password" required minlength="6" maxlength="64" autocomplete="off"></label>
+      <p class="access-note">The key is stored on the family server and is never shown again. This site uses plain http, so enter the key only on a home network you trust. Article text and your child's short answers are sent to the service you choose, which may charge you. If you forget the PIN, delete ai-settings.json in the server's data folder.</p>
+      <p id="ai-message" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="ai-remove" class="danger">Disconnect</button>
+        <button type="button" id="ai-close">Close</button>
+        <button type="button" id="ai-test">Test connection</button>
+        <button type="submit" class="ai-save">Save</button>
+      </div>
+    </form>
   </dialog>
   <script type="module" src="/app.js"></script>
 </body>

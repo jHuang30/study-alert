@@ -484,3 +484,89 @@ test("weekly report summarizes goals and scores and flags weak areas", () => {
   assert.ok(report.advice.some((line) => /no graded quiz/.test(line)));
   assert.deepEqual(weekReport(state, "7", "2026-10-05", "2026-11-18").advice, ["No records yet this week."]);
 });
+
+import { createAISettings, normalizeConfig } from "../ai-settings.mjs";
+
+const parentInput = { provider: "compatible", baseUrl: "https://ai.example.com/v1/", model: "family-model", apiKey: "sk-family-secret", pin: "246810" };
+
+test("AI settings need the parent PIN, never expose the key, and never send a saved key to a new address", async (t) => {
+  const directory = await quizDirectory(t);
+  let clock = 1000;
+  const settings = createAISettings({ file: join(directory, "ai-settings.json"), env: {}, now: () => clock });
+  assert.equal(settings.config(), null);
+  assert.throws(() => settings.save({ ...parentInput, pin: "123" }), /PIN/);
+  settings.save(parentInput);
+  assert.equal(settings.describe().hasKey, true);
+  assert.ok(!JSON.stringify(settings.describe()).includes("sk-family-secret"));
+  assert.throws(() => settings.save({ ...parentInput, pin: "000000" }), { status: 403 });
+  assert.equal(settings.prepare({ ...parentInput, apiKey: "" }).apiKey, "sk-family-secret");
+  assert.equal(settings.prepare({ ...parentInput, apiKey: "", baseUrl: "https://other.example/v1" }).apiKey, "");
+  settings.remove(parentInput.pin);
+  assert.equal(settings.config(), null);
+  assert.equal(settings.describe().pinSet, true);
+  for (let i = 0; i < 5; i++) assert.throws(() => settings.save({ ...parentInput, pin: "000000" }), { status: 403 });
+  assert.throws(() => settings.save(parentInput), { status: 429 });
+  clock += 300001;
+  settings.save(parentInput);
+  assert.equal(settings.config().model, "family-model");
+});
+
+test("AI addresses are validated and environment settings remain a fallback", () => {
+  assert.throws(() => normalizeConfig({ ...parentInput, baseUrl: "http://ai.example.com/v1" }), /https/);
+  assert.throws(() => normalizeConfig({ ...parentInput, baseUrl: "file:///etc/passwd" }), /http/);
+  assert.throws(() => normalizeConfig({ ...parentInput, baseUrl: "https://user:pw@ai.example.com" }));
+  assert.equal(normalizeConfig({ ...parentInput, baseUrl: "http://192.168.1.5:1234/v1" }).baseUrl, "http://192.168.1.5:1234/v1");
+  assert.equal(normalizeConfig({ ...parentInput, provider: "openai" }).baseUrl, "https://api.openai.com/v1");
+  const fromEnv = createAISettings({ file: join(tmpdir(), "missing-settings", "none.json"), env: { OLLAMA_URL: "http://host.docker.internal:11434/", OLLAMA_MODEL: "m" } });
+  assert.equal(fromEnv.config().provider, "ollama");
+  assert.equal(fromEnv.describe().source, "server");
+});
+
+test("OpenAI-compatible providers work, retry without response_format, and apply new settings immediately", async (t) => {
+  const dataDir = await quizDirectory(t);
+  let config = null;
+  const bodies = [];
+  const service = createQuizService({
+    dataDir, getConfig: () => config, loadArticle: async () => articleFixture,
+    fetchImpl: async (url, options) => {
+      assert.equal(url, "https://ai.example.com/v1/chat/completions");
+      assert.equal(options.redirect, "error");
+      assert.equal(options.headers.Authorization, "Bearer sk-family-secret");
+      bodies.push(JSON.parse(options.body));
+      if (bodies.length === 1) return new Response("unsupported", { status: 400 });
+      return new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "```json\n" + JSON.stringify(generatedQuiz()) + "\n```" } }] }));
+    },
+  });
+  await assert.rejects(service.generate(quizInput), { status: 503 });
+  config = normalizeConfig(parentInput);
+  assert.equal(service.status().provider, "compatible");
+  assert.equal((await service.generate(quizInput)).multipleChoice.length, 5);
+  assert.ok(bodies[0].response_format);
+  assert.equal(bodies[1].response_format, undefined);
+});
+
+test("AI settings API saves from this website only and returns no secrets", async (t) => {
+  const directory = await quizDirectory(t);
+  const aiSettings = createAISettings({ file: join(directory, "ai-settings.json"), env: {} });
+  const server = createServer({ aiSettings });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (path, body, origin = base) => fetch(base + path, {
+    method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: JSON.stringify(body),
+  });
+  try {
+    assert.equal((await post("/api/ai-settings", parentInput, "http://evil.example")).status, 403);
+    const saved = await post("/api/ai-settings", parentInput);
+    assert.equal(saved.status, 200);
+    assert.ok(!(await saved.text()).includes("sk-family-secret"));
+    assert.ok(!(await (await fetch(base + "/api/ai-settings")).text()).includes("sk-family-secret"));
+    assert.equal((await (await fetch(base + "/api/ai-status")).json()).configured, true);
+    assert.equal((await post("/api/ai-settings/test", { ...parentInput, pin: "000000" })).status, 403);
+    assert.equal((await post("/api/ai-settings/remove", { pin: parentInput.pin })).status, 200);
+    assert.equal((await (await fetch(base + "/api/ai-status")).json()).configured, false);
+    assert.equal((await fetch(base + "/ai-dialog.js")).status, 200);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { readingLevel } from "./public/model.js";
 import { createQuizService, QuizError } from "./quiz.mjs";
 import { createStore, StoreError } from "./store.mjs";
+import { createAISettings, SettingsError } from "./ai-settings.mjs";
 
 const sources = {
   4: { name: "TIME for Kids", feed: "https://www.timeforkids.com/g34/feed/", host: "www.timeforkids.com", level: readingLevel("4"), path: "/g34/" },
@@ -80,6 +81,7 @@ const files = new Map([
   ["/quiz-model.js", ["quiz-model.js", "text/javascript"]],
   ["/sync.js", ["sync.js", "text/javascript"]],
   ["/report.js", ["report.js", "text/javascript"]],
+  ["/ai-dialog.js", ["ai-dialog.js", "text/javascript"]],
   ["/style.css", ["style.css", "text/css"]],
 ]);
 
@@ -102,10 +104,14 @@ async function readJSON(req, limit = 20000) {
   } catch { throw new QuizError(400, "The quiz request is not valid JSON."); }
 }
 
-export function createServer({ quizService, store: injectedStore } = {}) {
+export function createServer({ quizService, store: injectedStore, aiSettings: injectedSettings } = {}) {
+  const aiSettings = injectedSettings ?? createAISettings({
+    file: process.env.AI_SETTINGS_PATH || fileURLToPath(new URL("./.little-daily/ai-settings.json", import.meta.url)),
+  });
   let store = injectedStore;
   const profiles = () => store ??= createStore(process.env.DB_PATH || fileURLToPath(new URL("./.little-daily/little-daily.db", import.meta.url)));
   const quizzes = quizService ?? createQuizService({
+    getConfig: () => aiSettings.config(),
     loadArticle: async (grade, link) => {
       let articles;
       try { articles = await loadArticles(grade); }
@@ -151,6 +157,26 @@ export function createServer({ quizService, store: injectedStore } = {}) {
           const known = error instanceof StoreError || error instanceof QuizError;
           if (!known) console.error("Profile request failed:", error);
           json(known ? error.status : 500, { error: known ? error.message : "Could not reach the saved profile." });
+        }
+        return;
+      }
+      if (url.pathname.startsWith("/api/ai-settings")) {
+        try {
+          if (req.method === "GET" && url.pathname === "/api/ai-settings") { json(200, aiSettings.describe()); return; }
+          if (req.method !== "POST") throw new SettingsError(405, "Unsupported settings request.");
+          if (req.headers.origin !== `http://${host}` || req.headers["sec-fetch-site"] === "cross-site") {
+            throw new SettingsError(403, "Settings changes must come from this website.");
+          }
+          const body = await readJSON(req);
+          if (url.pathname === "/api/ai-settings") { aiSettings.save(body); json(200, aiSettings.describe()); }
+          else if (url.pathname === "/api/ai-settings/test") { await quizzes.testConnection(aiSettings.prepare(body)); json(200, { ok: true }); }
+          else if (url.pathname === "/api/ai-settings/remove") { aiSettings.remove(body.pin); json(200, aiSettings.describe()); }
+          else throw new SettingsError(404, "Unknown settings request.");
+        } catch (error) {
+          const known = error instanceof SettingsError || error instanceof QuizError;
+          // Never log the request body or error details here: they could include the API key.
+          if (!known) console.error("AI settings request failed:", error.name);
+          json(known ? error.status : 500, { error: known ? error.message : "The AI settings could not be saved." });
         }
         return;
       }

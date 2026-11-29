@@ -1,5 +1,6 @@
 import { grades, localDate, initialState, ensureDay, addTask, removeTask, validateState, migrateToEnglish, addDailyActivities } from "./model.js";
 import { createQuizPanel } from "./quiz.js";
+import { setupAIDialog } from "./ai-dialog.js";
 import { createSync, stampChanges } from "./sync.js";
 import { weekReport, weekStart, addDays } from "./report.js";
 
@@ -327,7 +328,10 @@ quizPanel = createQuizPanel({
     mutate(record);
   }),
   element,
+  openSettings: () => aiDialog.open(),
 });
+const aiDialog = setupAIDialog({ onChange: () => quizPanel.checkSetup() });
+$("#ai-settings-open").addEventListener("click", () => aiDialog.open());
 render();
 if (usable) {
   sync = createSync({ getState: () => state, update, onChange: render, onStatus: setSyncStatus });
